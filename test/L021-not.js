@@ -52,10 +52,35 @@ test('with modifiers apply to the negated literal', () => {
 });
 
 test('explicit not-body, scoped locals, and package-local names', () => {
-  assert.equal(run([], 'not { input.a; input.b }', { input: '{"a":true}' }), holds('not { input.a; input.b }'));
-  assert.equal(run([], 'not { input.a; input.b }', { input: '{"a":true,"b":true}' }), '[]');
-  const scoped = ['package test\np if { a = 2; not { a := 1; a == 3 }; a == 2 }'];
+  const body = ['package test\nimport future.keywords.not\np if { not { input.a; input.b } }'];
+  assert.equal(run(body, 'data.test.p', { input: '{"a":true}' }), holds('data.test.p'));
+  assert.equal(run(body, 'data.test.p', { input: '{"a":true,"b":true}' }), '[]');
+  const scoped = ['package test\nimport future.keywords.not\np if { a = 2; not { a := 1; a == 3 }; a == 2 }'];
   assert.equal(run(scoped, 'data.test.p'), holds('data.test.p'));
-  const local = ['package test\nf(x) := x + 1\nq := false\np if { not { f(1) == 3 }; not { q } }'];
+  const local = ['package test\nimport future.keywords.not\nf(x) := x + 1\nq := false\n'
+    + 'p if { not { f(1) == 3 }; not { q } }'];
   assert.equal(run(local, 'data.test.p'), holds('data.test.p'));
+  // A variable the body reads may be bound after it; safety reordering moves the body.
+  const later = ['package test\nimport future.keywords.not\np if { not { a == 3 }; a = 2 }'];
+  assert.equal(run(later, 'data.test.p'), holds('data.test.p'));
+  assert.throws(
+    () => run(['package test\nimport future.keywords.not\np if { not { a == 3 } }'], 'data.test.p'),
+    (err) => err.code === 'rego_unsafe_var_error' && err.message === 'var a is unsafe',
+  );
+});
+
+test('without the keyword import, not { … } is a negated set term', () => {
+  assert.equal(run([], 'not {false}'), '[]');
+  assert.equal(run([], 'not {input.missing}'), '[]');
+  assert.equal(run(['package test\np if { not {false} }'], 'data.test.p'), '[]');
+  const grouped = ['package test\nimport future.keywords.not\np if { not {false} }'];
+  assert.equal(run(grouped, 'data.test.p'), holds('data.test.p'));
+});
+
+test('a negated literal keeps its place among bound variables', () => {
+  assert.equal(
+    run([], 'x = 1; not x == 2; y = x'),
+    '[{"bindings":{"x":1,"y":1},"expressions":[{"text":"x = 1","value":true},'
+      + '{"text":"not x == 2","value":true},{"text":"y = x","value":true}]}]',
+  );
 });
