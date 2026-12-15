@@ -69,3 +69,14 @@ test('some … in still reads through the fallback', () => {
       + '{"text":"v == 20","value":true}]}]',
   );
 });
+
+test('a wildcard declaration holds and declares nothing', () => {
+  assert.equal(
+    rego({ query: 'some _; true' }),
+    '[{"expressions":[{"text":"some _","value":true},{"text":"true","value":true}]}]',
+  );
+  assert.equal(
+    rego({ query: 'some _, x; x = 1' }),
+    '[{"bindings":{"x":1},"expressions":[{"text":"some _, x","value":true},{"text":"x = 1","value":true}]}]',
+  );
+});
