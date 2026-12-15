@@ -55,7 +55,9 @@ function parseSome(p, start) {
   }
   const vars = [parseVar(p)];
   while (p.accept(',')) vars.push(parseVar(p));
-  return { kind: 'Some', text: p.text(start), vars, negated: false, with: [] };
+  // A wildcard declares nothing OPA checks or binds (`some _` holds, never `declared var _ unused`),
+  // so it stands in the text alone, not among the declared variables.
+  return { kind: 'Some', text: p.text(start), vars: vars.filter((v) => v.name !== '_'), negated: false, with: [] };
 }
 
 // The env with every binding of `names` removed, innermost frame first, so a declared local starts unbound and
