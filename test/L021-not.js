@@ -84,3 +84,8 @@ test('a negated literal keeps its place among bound variables', () => {
       + '{"text":"not x == 2","value":true},{"text":"y = x","value":true}]}]',
   );
 });
+
+test('a wildcard declaration in an explicit body holds', () => {
+  const wildcard = ['package test\nimport future.keywords.not\np if { not { some _; input.a } }'];
+  assert.equal(run(wildcard, 'data.test.p', { input: '{"a":true}' }), '[]');
+});
