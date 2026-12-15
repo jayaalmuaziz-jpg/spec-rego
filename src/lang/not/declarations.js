@@ -7,7 +7,7 @@
 
 import { checkDeclarations } from '../../compiler/declarations.js';
 import { onStageError } from '../../core/compile.js';
-import { CODES } from '../../core/errors.js';
+import { CODES, compileErrors } from '../../core/errors.js';
 import { copyOf } from '../../core/respell.js';
 
 let bodyCount = 0;
@@ -56,6 +56,8 @@ export function reviewNotDeclarations() {
         renameNode(lit.with);
         declare(patternVars(lit.term.args[0]));
       } else if (lit.kind === 'Some') {
+        // A wildcard declares nothing OPA checks (`some _` in a body is no unused declaration).
+        lit.vars = lit.vars.filter((v) => v.name !== '_');
         declare(lit.vars);
         renameNode(lit.with);
       } else if (lit.kind === 'SomeIn') {
@@ -89,7 +91,17 @@ export function reviewNotDeclarations() {
     renameExplicitBodies(copy.query);
     try {
       checkDeclarations(copy);
-    } catch {
+    } catch (copyError) {
+      // A refusal that stands in the renamed copy is OPA's, but the stage's own message may name
+      // the outer spelling instead (`some x` unused in a body over an outer `x` reads there as
+      // `var x referenced above`): answer the copy's, with the renaming taken back off.
+      const messages = (copyError?.errors ?? []).map((e) => e.message);
+      if (messages.length > 0 && messages.some((m) => /\$body\d+/.test(m))) {
+        throw compileErrors(messages.map((message) => ({
+          code: CODES.compile,
+          message: message.replace(/\$body\d+/g, ''),
+        })));
+      }
       return false;
     }
     return true;
